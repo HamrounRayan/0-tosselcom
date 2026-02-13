@@ -29,6 +29,14 @@ class loginuser(BaseModel):
     email: EmailStr
     password: str
 
+class package(BaseModel):
+	client_id: int
+	origin_address: str
+	destination_address: str
+	description: str
+	img : str
+	status: Literal["waiting", "taken", "delivered"]
+
 def hash_password(password):
     return PasswordHash.recommended().hash(password)
 
@@ -47,7 +55,7 @@ def current_user(token: Annotated[str, Depends(oauth2_scheme)]):
     username = tmp.get("email")
     if not username:
         return None
-    return supabase.table("user").select("*").eq("email", username).single().execute()
+    return supabase.table("users").select("*").eq("email", username).single().execute()
 
 @app.post("/signup")
 def signup(usr: user):
@@ -75,3 +83,13 @@ def login(usr: loginuser):
         role=usrdb["role"]
     ))
 	return {"token": token}
+
+@app.post("/new_delivery")
+def new(pkg: package, token: str = Depends(oauth2_scheme)):
+	usr = current_user(token)
+	usr = cast(Dict[str, Any], usr.data)
+	if usr["role"] == "client":
+		supabase.table("packages").insert(pkg.model_dump()).execute()
+		return {"message": "package created successfully"}
+	else:
+		return None    

@@ -1,10 +1,11 @@
+from datetime import date
 from fastapi import FastAPI, Depends
 from fastapi.security import OAuth2PasswordBearer
 from supabase import create_client
 import os
 from dotenv import load_dotenv
 from pydantic import BaseModel, EmailStr
-from typing import Literal, Dict, Any, cast, Annotated
+from typing import Literal, Dict, Any, cast, Annotated, List
 import jwt
 from pwdlib import PasswordHash
 
@@ -36,6 +37,13 @@ class package(BaseModel):
 	description: str
 	img : str
 	status: Literal["waiting", "taken", "delivered"]
+
+class route(BaseModel):
+	driver_id: int
+	packages_id: List[str]
+	origin_address: str
+	destination_address: str
+	departure_date: str
 
 def hash_password(password):
     return PasswordHash.recommended().hash(password)
@@ -85,11 +93,25 @@ def login(usr: loginuser):
 	return {"token": token}
 
 @app.post("/new_delivery")
-def new(pkg: package, token: str = Depends(oauth2_scheme)):
+def newp(pkg: package, token: str = Depends(oauth2_scheme)):
+    usr = current_user(token)
+    if usr is None or usr.data is None:
+        return {"error": "Unauthorized"}
+    usr = cast(Dict[str, Any], usr.data)
+    if usr["role"] == "client":
+        supabase.table("packages").insert(pkg.model_dump()).execute()
+        return {"message": "package created successfully"}
+    else:
+        return None
+
+@app.post("/new_route")
+def newr(rt: route, token: str = Depends(oauth2_scheme)):
 	usr = current_user(token)
+	if usr is None or usr.data is None:
+		return {"error": "Unauthorized"}
 	usr = cast(Dict[str, Any], usr.data)
-	if usr["role"] == "client":
-		supabase.table("packages").insert(pkg.model_dump()).execute()
-		return {"message": "package created successfully"}
-	else:
-		return None    
+	if usr["role"] == "driver":
+		supabase.table("routes").insert(rt.model_dump()).execute()
+		return {"message": "route created successfully"}
+	else: 
+		return None
